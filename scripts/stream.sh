@@ -64,7 +64,11 @@ for audio_file in "$AUDIO_DIR"/*; do
     *) continue ;;
   esac
 done
-mapfile -t MUSIC_URLS <(python3 - "$CONFIG" <<'PY'
+# NOTE: mapfile fed by process substitution intermittently dies with
+# "shuf: write failed: Broken pipe" / Python BrokenPipeError on the runner,
+# leaving MUSIC_URLS/AUDIO_FILES empty and the stream silent. Use temp files.
+MUSIC_URLS_FILE="$(mktemp)"
+python3 - "$CONFIG" > "$MUSIC_URLS_FILE" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     config = json.load(stream)
@@ -72,7 +76,8 @@ for track in config.get("music", []):
     if track and track.get("enabled", True) and track.get("url"):
         print(track["url"])
 PY
-)
+mapfile -t MUSIC_URLS < "$MUSIC_URLS_FILE"
+rm -f "$MUSIC_URLS_FILE"
 if ((${#MUSIC_URLS[@]})); then
   if ! command -v yt-dlp >/dev/null 2>&1; then
     echo "ERROR: yt-dlp is required when music URLs are configured" >&2
@@ -99,7 +104,10 @@ if ((${#MUSIC_URLS[@]})); then
 fi
 # Shuffle once per stream segment, then loop that randomized playlist.
 if ((${#AUDIO_FILES[@]})); then
-  mapfile -t AUDIO_FILES <(printf '%s\n' "${AUDIO_FILES[@]}" | shuf)
+  SHUFFLED_FILE="$(mktemp)"
+  printf '%s\n' "${AUDIO_FILES[@]}" | shuf > "$SHUFFLED_FILE"
+  mapfile -t AUDIO_FILES < "$SHUFFLED_FILE"
+  rm -f "$SHUFFLED_FILE"
   for audio_file in "${AUDIO_FILES[@]}"; do
     escaped_file=${audio_file//\'/\\\'}
     printf "file '%s'\n" "$escaped_file" >> "$AUDIO_PLAYLIST"
