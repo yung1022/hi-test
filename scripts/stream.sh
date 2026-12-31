@@ -109,7 +109,9 @@ if ((${#AUDIO_FILES[@]})); then
   mapfile -t AUDIO_FILES < "$SHUFFLED_FILE"
   rm -f "$SHUFFLED_FILE"
   for audio_file in "${AUDIO_FILES[@]}"; do
-    escaped_file=${audio_file//\'/\\\'}
+    # concat demuxer quoting: an apostrophe is '\'' (close, escaped, reopen),
+    # NOT \' -- the latter truncates the path at the apostrophe.
+    escaped_file=${audio_file//\'/\'\\\'\'}
     printf "file '%s'\n" "$escaped_file" >> "$AUDIO_PLAYLIST"
   done
 fi
